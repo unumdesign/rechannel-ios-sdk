@@ -1585,9 +1585,54 @@ public struct SocialPost: Codable {
     public let publishedAt: String?
     public let platformPostId: String?
     public let status: PostStatus
+    /// Campaign row id when the post is armed for scheduling. An armed post
+    /// KEEPS `status: draft` — this field, not the status, is how you detect
+    /// "scheduled". Cleared by unschedule.
+    public let scheduledByCampaignId: String?
     public let lastError: [String: AnyCodable]?
     public let createdAt: String
     public let updatedAt: String
+}
+
+/// Content-only patch for a post. Status and schedule changes go through the
+/// dedicated schedule/unschedule/cancel calls — an armed post rejects updates.
+public struct UpdatePostParams: Codable {
+    public var text: String?
+    public var mediaUrl: String?
+    public var mediaUrls: [String]?
+    public var mediaAssetIds: [String]?
+
+    public init(
+        text: String? = nil,
+        mediaUrl: String? = nil,
+        mediaUrls: [String]? = nil,
+        mediaAssetIds: [String]? = nil
+    ) {
+        self.text = text
+        self.mediaUrl = mediaUrl
+        self.mediaUrls = mediaUrls
+        self.mediaAssetIds = mediaAssetIds
+    }
+}
+
+public struct SchedulePostResponse: Codable {
+    public let post: SocialPost?
+    public let campaignId: String
+    public let publicSlug: String
+    public let scheduledAt: String
+    public let queueJobId: String?
+}
+
+public struct UnschedulePostResponse: Codable {
+    public let postId: String
+    public let campaignId: String?
+    public let unscheduled: Bool
+    public let note: String?
+}
+
+public struct DeletePostResponse: Codable {
+    public let postId: String
+    public let deleted: Bool
 }
 
 public struct SocialProvider: Codable {
@@ -1651,6 +1696,9 @@ public struct CreatePostParams: Codable {
     public var integrationId: String
     public var text: String
     public var mediaAssetIds: [String]?
+    /// IGNORED by the API — posts are always created as drafts; there is no
+    /// schedule-on-create. Kept for source compatibility only. Use
+    /// `SocialResource.schedulePost(id:scheduledAt:)` after creating.
     public var scheduledAt: String?
 
     public init(integrationId: String, text: String, mediaAssetIds: [String]? = nil, scheduledAt: String? = nil) {

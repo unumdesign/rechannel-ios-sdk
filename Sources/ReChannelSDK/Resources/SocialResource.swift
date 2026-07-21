@@ -76,21 +76,59 @@ public struct SocialResource: Sendable {
 
     // MARK: - Posts
 
-    /// Create a draft or scheduled post.
+    /// Create a post. Posts are always created as DRAFTS — there is no
+    /// schedule-on-create. Arming happens via the schedule endpoint
+    /// (`POST /v1/social/posts/:id/schedule`), and an armed post keeps
+    /// `status: draft` with the schedule living on its linked campaign row
+    /// (`scheduledByCampaignId`).
     public func createPost(_ params: CreatePostParams) async throws -> SocialPost {
         try await client.post("/v1/social/posts", body: params)
     }
 
-    /// List social posts.
-    public func listPosts(integrationId: String? = nil, cursor: String? = nil, limit: Int? = nil) async throws -> PaginatedResponse<SocialPost> {
-        var query = paginationQuery(cursor: cursor, limit: limit)
+    /// List social posts. Returns a bare array (not paginated) — the previous
+    /// `PaginatedResponse` signature could never decode the API's actual
+    /// response. The API ignores cursor/limit for this endpoint.
+    public func listPosts(integrationId: String? = nil) async throws -> [SocialPost] {
+        var query: [String: String] = [:]
         if let integrationId { query["integrationId"] = integrationId }
-        return try await client.get("/v1/social/posts", query: query)
+        return try await client.get("/v1/social/posts", query: query.isEmpty ? nil : query)
     }
 
     /// Get a social post by ID.
     public func getPost(id: String) async throws -> SocialPost {
         try await client.get("/v1/social/posts/\(id)")
+    }
+
+    /// Update a post's CONTENT — text and media only. Arming/disarming is
+    /// owned by `schedulePost` / `unschedulePost` / `cancelPost`; an armed
+    /// post (one with `scheduledByCampaignId` set) rejects updates —
+    /// unschedule first, update, then schedule again.
+    public func updatePost(id: String, _ params: UpdatePostParams) async throws -> SocialPost {
+        try await client.patch("/v1/social/posts/\(id)", body: params)
+    }
+
+    /// Arm a draft post to fire at a future ISO-8601 time. The post itself
+    /// stays `status: draft` — the schedule lives on the linked campaign row
+    /// (`scheduledByCampaignId`). Only drafts can be armed.
+    public func schedulePost(id: String, scheduledAt: String) async throws -> SchedulePostResponse {
+        try await client.post("/v1/social/posts/\(id)/schedule", body: ["scheduledAt": scheduledAt])
+    }
+
+    /// Disarm a scheduled post: removes the queued fire job, archives the
+    /// linked campaign, clears `scheduledByCampaignId`. Post stays `draft`.
+    public func unschedulePost(id: String) async throws -> UnschedulePostResponse {
+        try await client.postReturning("/v1/social/posts/\(id)/unschedule")
+    }
+
+    /// Cancel a scheduled or draft post so it will not publish. Idempotent;
+    /// implies disarming if the post was armed.
+    public func cancelPost(id: String) async throws -> SocialPost {
+        try await client.postReturning("/v1/social/posts/\(id)/cancel")
+    }
+
+    /// Hard-delete a post row. Cannot delete a post currently publishing.
+    public func deletePost(id: String) async throws -> DeletePostResponse {
+        try await client.deleteReturning("/v1/social/posts/\(id)")
     }
 
     /// Publish a post immediately.
