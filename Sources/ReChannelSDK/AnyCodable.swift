@@ -65,6 +65,15 @@ public struct AnyCodable: Codable, Equatable {
             return l == r
         case let (l as String, r as String):
             return l == r
+        case let (l as [Any], r as [Any]):
+            return l.count == r.count
+                && zip(l, r).allSatisfy { AnyCodable($0) == AnyCodable($1) }
+        case let (l as [String: Any], r as [String: Any]):
+            return l.count == r.count
+                && l.allSatisfy { key, value in
+                    guard let other = r[key] else { return false }
+                    return AnyCodable(value) == AnyCodable(other)
+                }
         default:
             return false
         }

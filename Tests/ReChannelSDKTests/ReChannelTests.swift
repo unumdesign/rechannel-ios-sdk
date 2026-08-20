@@ -72,6 +72,33 @@ final class AnyCodableTests: XCTestCase {
         XCTAssertEqual(decoded, original)
     }
 
+    func testEncodeDecodeArray() throws {
+        let original = AnyCodable([1, 2, 3])
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(AnyCodable.self, from: data)
+        XCTAssertEqual(decoded, original)
+    }
+
+    func testEncodeDecodeDictionary() throws {
+        let original = AnyCodable(["a": 1, "b": "two", "c": true])
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(AnyCodable.self, from: data)
+        XCTAssertEqual(decoded, original)
+    }
+
+    func testEqualityNestedCollections() {
+        let a = AnyCodable(["items": [1, 2], "meta": ["ok": true]])
+        let b = AnyCodable(["items": [1, 2], "meta": ["ok": true]])
+        XCTAssertEqual(a, b)
+    }
+
+    func testInequalityCollections() {
+        XCTAssertNotEqual(AnyCodable([1, 2, 3]), AnyCodable([1, 2, 4]))
+        XCTAssertNotEqual(AnyCodable(["a": 1]), AnyCodable(["a": 2]))
+        XCTAssertNotEqual(AnyCodable(["a": 1]), AnyCodable(["b": 1]))
+        XCTAssertNotEqual(AnyCodable([1, 2]), AnyCodable([1, 2, 3]))
+    }
+
     func testExpressibleByLiterals() {
         let s: AnyCodable = "test"
         let i: AnyCodable = 123
